@@ -1,0 +1,48 @@
+name: Build LocalVault APK (arm64-v8a)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Java 17 & Android SDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Install NDK & Rust arm64 target
+        run: |
+          sdkmanager "ndk;27.2.12479018"
+          rustup target add aarch64-linux-android
+
+      - name: Build Rust vault-core (arm64-v8a)
+        env:
+          NDK_HOME: ${{ env.ANDROID_SDK_ROOT }}/ndk/27.2.12479018
+        run: |
+          mkdir -p ~/.cargo
+          cat <<CFG > ~/.cargo/config.toml
+          [target.aarch64-linux-android]
+          linker = "$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android28-clang"
+          CFG
+          cargo build --manifest-path vault-core/Cargo.toml --release --target aarch64-linux-android
+          mkdir -p android-app/app/src/main/jniLibs/arm64-v8a
+          cp vault-core/target/aarch64-linux-android/release/libvault_core.so android-app/app/src/main/jniLibs/arm64-v8a/
+
+      - name: Build Android APK
+        run: |
+          gradle -p android-app assembleRelease --no-daemon
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: local-vault-arm64-release
+          path: android-app/app/build/outputs/apk/release/app-release.apk
